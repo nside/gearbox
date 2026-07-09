@@ -249,7 +249,58 @@ export function setConnectionAngleAt(
   return rebuildChain(updated, kit)
 }
 
-/** Move a gear (and rebuild children) onto a specific hole */
+/**
+ * Keep gears 0..keepThrough on their current holes; re-place children after.
+ * Unlike rebuildChain, does NOT re-snap the kept gears via findMeshHole.
+ */
+function rebuildChildrenAfter(
+  gears: PlacedGear[],
+  keepThrough: number,
+  kit: KitSettings,
+): PlacedGear[] {
+  if (gears.length === 0) return gears
+  const rebuilt: PlacedGear[] = []
+
+  for (let i = 0; i <= keepThrough && i < gears.length; i++) {
+    const g = gears[i]
+    const pos = holePosition(g.gridCol, g.gridRow, kit)
+    const connectionAngle =
+      i === 0
+        ? 0
+        : Math.atan2(pos.y - rebuilt[i - 1].y, pos.x - rebuilt[i - 1].x)
+    rebuilt.push({
+      ...g,
+      x: pos.x,
+      y: pos.y,
+      parentId: i === 0 ? null : rebuilt[i - 1].id,
+      connectionAngle,
+      angle:
+        i === 0
+          ? g.angle
+          : meshAngle(rebuilt[i - 1], g.teeth, connectionAngle),
+    })
+  }
+
+  for (let i = keepThrough + 1; i < gears.length; i++) {
+    const parent = rebuilt[i - 1]
+    const placed = placeMeshing(
+      parent,
+      gears[i],
+      gears[i].connectionAngle,
+      kit,
+      occupiedKeys(rebuilt),
+    )
+    rebuilt.push({
+      ...placed,
+      id: gears[i].id,
+      color: gears[i].color,
+    })
+  }
+
+  return rebuilt
+}
+
+/** Move a gear onto a hole; honor the chosen pin — don't snap back to ideal mesh. */
 export function moveGearToHole(
   gears: PlacedGear[],
   index: number,
@@ -258,37 +309,30 @@ export function moveGearToHole(
   kit: KitSettings,
 ): PlacedGear[] {
   if (index < 0 || index >= gears.length) return gears
-  const key = `${col},${row}`
-  const taken = occupiedKeys(gears)
-  // Allow staying on own hole
+
   const self = `${gears[index].gridCol},${gears[index].gridRow}`
-  if (taken.has(key) && key !== self) return gears
+  const key = `${col},${row}`
+  if (key === self) return gears
 
-  if (index === 0) {
-    const pos = holePosition(col, row, kit)
-    const moved = gears.map((g, i) =>
-      i === 0
-        ? { ...g, gridCol: col, gridRow: row, x: pos.x, y: pos.y }
-        : g,
-    )
-    return rebuildChain(moved, kit)
-  }
+  // Another gear already on that hole
+  if (occupiedKeys(gears).has(key)) return gears
 
-  const parent = gears[index - 1]
   const pos = holePosition(col, row, kit)
-  const connectionAngle = Math.atan2(pos.y - parent.y, pos.x - parent.x)
-  const moved = gears.map((g, i) =>
-    i === index
-      ? {
-          ...g,
-          gridCol: col,
-          gridRow: row,
-          x: pos.x,
-          y: pos.y,
-          connectionAngle,
-        }
-      : g,
-  )
-  // Rebuild from this point so children re-snap
-  return rebuildChain(moved, kit)
+  const moved = gears.map((g, i) => {
+    if (i !== index) return g
+    const connectionAngle =
+      i === 0 || !gears[i - 1]
+        ? 0
+        : Math.atan2(pos.y - gears[i - 1].y, pos.x - gears[i - 1].x)
+    return {
+      ...g,
+      gridCol: col,
+      gridRow: row,
+      x: pos.x,
+      y: pos.y,
+      connectionAngle,
+    }
+  })
+
+  return rebuildChildrenAfter(moved, index, kit)
 }

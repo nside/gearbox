@@ -66,6 +66,7 @@ export function GearViewer({
   const [driverAngle, setDriverAngle] = useState(0)
   const angleRef = useRef(0)
   const dragRef = useRef<DragState>(null)
+  const lastHoleRef = useRef<string | null>(null)
   const [dragging, setDragging] = useState(false)
 
   useEffect(() => {
@@ -126,16 +127,20 @@ export function GearViewer({
 
   const endDrag = () => {
     dragRef.current = null
+    lastHoleRef.current = null
     setDragging(false)
   }
 
   const onPointerDownGear = (e: ReactPointerEvent, index: number) => {
     e.stopPropagation()
+    e.preventDefault()
     const svg = svgRef.current
     if (!svg) return
     onSelect(index)
     if (!animated[index]) return
+    const g = animated[index]
     dragRef.current = { index }
+    lastHoleRef.current = `${g.gridCol},${g.gridRow}`
     setDragging(true)
     svg.setPointerCapture(e.pointerId)
   }
@@ -146,6 +151,9 @@ export function GearViewer({
     if (!drag || !svg) return
     const p = svgPoint(svg, e.clientX, e.clientY)
     const hole = nearestHole(p.x, p.y, kit)
+    const key = `${hole.col},${hole.row}`
+    if (key === lastHoleRef.current) return
+    lastHoleRef.current = key
     onMoveToHole(drag.index, hole.col, hole.row)
   }
 
@@ -425,7 +433,7 @@ export function GearViewer({
         )}
       </svg>
 
-      {selected && (
+      {selected && !dragging && (
         <div
           className="gear-hud-stack"
           style={toPct(selected.x, selected.y - selected.tipRadius - 6)}
