@@ -289,11 +289,14 @@ body {
 
 .crank-label {
   font-family: 'Figtree', system-ui, sans-serif;
-  font-size: 2.4px;
+  font-size: 3.4px;
   font-weight: 800;
   fill: #5c3d2e;
-  opacity: 0.85;
+  opacity: 0.95;
   letter-spacing: 0.04em;
+  paint-order: stroke;
+  stroke: rgba(255, 248, 231, 0.85);
+  stroke-width: 0.8px;
 }
 
 .gear-hud-stack {

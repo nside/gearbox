@@ -418,66 +418,6 @@ export function GearViewer({
                     />
                   )
                 })}
-              {/* Manivelle on the main (driver) gear */}
-              {isDriver &&
-                (() => {
-                  const tip = crankArmTip(g, g.angle)
-                  const hubR = CRANK.hubDiameter / 2
-                  return (
-                    <g className="crank" style={{ pointerEvents: 'none' }}>
-                      <circle
-                        cx={g.x}
-                        cy={g.y}
-                        r={hubR}
-                        fill="#c9a227"
-                        stroke="#5c3d2e"
-                        strokeWidth={0.45}
-                        opacity={0.95}
-                      />
-                      <line
-                        x1={g.x}
-                        y1={g.y}
-                        x2={tip.x}
-                        y2={tip.y}
-                        stroke="#5c3d2e"
-                        strokeWidth={CRANK.armWidth * 0.35}
-                        strokeLinecap="round"
-                      />
-                      <line
-                        x1={g.x}
-                        y1={g.y}
-                        x2={tip.x}
-                        y2={tip.y}
-                        stroke="#d4a84b"
-                        strokeWidth={CRANK.armWidth * 0.22}
-                        strokeLinecap="round"
-                      />
-                      <circle
-                        cx={tip.x}
-                        cy={tip.y}
-                        r={CRANK.handleDiameter / 2}
-                        fill="#a85a32"
-                        stroke="#5c3d2e"
-                        strokeWidth={0.4}
-                      />
-                      <circle
-                        cx={tip.x}
-                        cy={tip.y}
-                        r={1.6}
-                        fill="#fff8e7"
-                        opacity={0.45}
-                      />
-                      <text
-                        x={g.x}
-                        y={g.y + hubR + 3.2}
-                        textAnchor="middle"
-                        className="crank-label"
-                      >
-                        manivelle
-                      </text>
-                    </g>
-                  )
-                })()}
               {!isDriver && (
                 <line
                   x1={g.x}
@@ -528,6 +468,75 @@ export function GearViewer({
             </g>
           )
         })}
+
+        {/* Manivelle drawn ABOVE gears — outside softShadow filter so the arm is not clipped */}
+        {animated[0] &&
+          (() => {
+            const g = animated[0]
+            const tip = crankArmTip(g, g.angle)
+            const hubR = CRANK.hubDiameter / 2
+            const armW = Math.max(4, CRANK.armWidth * 0.55)
+            return (
+              <g className="crank" style={{ pointerEvents: 'none' }}>
+                <circle
+                  cx={g.x}
+                  cy={g.y}
+                  r={hubR}
+                  fill="#e0b84a"
+                  stroke="#5c3d2e"
+                  strokeWidth={0.7}
+                />
+                <circle
+                  cx={g.x}
+                  cy={g.y}
+                  r={g.boreDiameter / 2 + 0.3}
+                  fill="#1a1208"
+                  opacity={0.75}
+                />
+                <line
+                  x1={g.x}
+                  y1={g.y}
+                  x2={tip.x}
+                  y2={tip.y}
+                  stroke="#5c3d2e"
+                  strokeWidth={armW}
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={g.x}
+                  y1={g.y}
+                  x2={tip.x}
+                  y2={tip.y}
+                  stroke="#f0c95a"
+                  strokeWidth={armW * 0.55}
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx={tip.x}
+                  cy={tip.y}
+                  r={CRANK.handleDiameter / 2 + 0.8}
+                  fill="#a85a32"
+                  stroke="#3d2416"
+                  strokeWidth={0.6}
+                />
+                <circle
+                  cx={tip.x}
+                  cy={tip.y}
+                  r={2.2}
+                  fill="#fff8e7"
+                  opacity={0.55}
+                />
+                <text
+                  x={tip.x}
+                  y={tip.y + CRANK.handleDiameter / 2 + 4}
+                  textAnchor="middle"
+                  className="crank-label"
+                >
+                  manivelle
+                </text>
+              </g>
+            )
+          })()}
 
         {showPlate && (
           <text
