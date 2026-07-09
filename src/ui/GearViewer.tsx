@@ -5,6 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
+import { CRANK, crankArmTip } from '../gear/crank'
 import { gearSvgPath } from '../gear/gearProfile'
 import { allHoles, nearestHole, plateBoundsFromKit } from '../gear/grid'
 import type { KitSettings, Mode, PlacedGear } from '../gear/types'
@@ -93,11 +94,24 @@ export function GearViewer({
     [animated],
   )
 
-  const pad = 40
-  const vbW = Math.max(bounds.width, 80) + pad * 2
-  const vbH = Math.max(bounds.depth, 80) + pad * 2 + 6
-  const ox = bounds.minX - pad
-  const oy = bounds.minY - pad - 4
+  const pad = 48
+  const driver = animated[0]
+  const tipPreview = driver ? crankArmTip(driver, driver.angle) : null
+  const crankPad = CRANK.handleDiameter / 2 + 6
+  let minX = bounds.minX
+  let minY = bounds.minY
+  let maxX = bounds.maxX
+  let maxY = bounds.maxY
+  if (tipPreview) {
+    minX = Math.min(minX, tipPreview.x - crankPad)
+    minY = Math.min(minY, tipPreview.y - crankPad)
+    maxX = Math.max(maxX, tipPreview.x + crankPad)
+    maxY = Math.max(maxY, tipPreview.y + crankPad)
+  }
+  const vbW = maxX - minX + pad * 2
+  const vbH = maxY - minY + pad * 2 + 6
+  const ox = minX - pad
+  const oy = minY - pad - 4
 
   const selected =
     selectedIndex >= 0 ? (animated[selectedIndex] ?? null) : null
@@ -282,10 +296,11 @@ export function GearViewer({
 
         {animated.map((g, i) => {
           const isSelected = i === selectedIndex
+          const isDriver = i === 0
           return (
             <g
               key={g.id}
-              className={`gear-hit ${isSelected ? 'is-selected' : ''}`}
+              className={`gear-hit ${isSelected ? 'is-selected' : ''} ${isDriver ? 'is-driver' : ''}`}
               filter="url(#softShadow)"
               onPointerDown={(e) => onPointerDownGear(e, i)}
               style={{ cursor: 'grab' }}
@@ -379,40 +394,128 @@ export function GearViewer({
                 opacity={0.85}
                 style={{ pointerEvents: 'none' }}
               />
-              <line
-                x1={g.x}
-                y1={g.y}
-                x2={g.x + Math.cos(g.angle) * g.pitchRadius}
-                y2={g.y + Math.sin(g.angle) * g.pitchRadius}
-                stroke="#fff8e7"
-                strokeWidth={0.5}
-                opacity={0.55}
-                style={{ pointerEvents: 'none' }}
-              />
-              <text
-                x={g.x + gearLabelOffset(g).x}
-                y={g.y + gearLabelOffset(g).y}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                className="gear-emboss"
-                style={{ pointerEvents: 'none' }}
-              >
-                {gearLabelLines(g).map((line, li, arr) => (
-                  <tspan
-                    key={line}
-                    x={g.x + gearLabelOffset(g).x}
-                    dy={
-                      li === 0
-                        ? arr.length === 1
-                          ? 0
-                          : -((arr.length - 1) * 2.4) / 2
-                        : 2.4
-                    }
-                  >
-                    {line}
-                  </tspan>
-                ))}
-              </text>
+              {/* Crank peg sockets on the driver gear */}
+              {isDriver &&
+                (
+                  [
+                    [CRANK.pegRadius, 0],
+                    [-CRANK.pegRadius, 0],
+                  ] as const
+                ).map(([lx, ly], pi) => {
+                  const c = Math.cos(g.angle)
+                  const s = Math.sin(g.angle)
+                  const px = g.x + lx * c - ly * s
+                  const py = g.y + lx * s + ly * c
+                  return (
+                    <circle
+                      key={`peg-${pi}`}
+                      cx={px}
+                      cy={py}
+                      r={CRANK.pegDiameter / 2}
+                      fill="#1a1208"
+                      opacity={0.7}
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  )
+                })}
+              {/* Manivelle on the main (driver) gear */}
+              {isDriver &&
+                (() => {
+                  const tip = crankArmTip(g, g.angle)
+                  const hubR = CRANK.hubDiameter / 2
+                  return (
+                    <g className="crank" style={{ pointerEvents: 'none' }}>
+                      <circle
+                        cx={g.x}
+                        cy={g.y}
+                        r={hubR}
+                        fill="#c9a227"
+                        stroke="#5c3d2e"
+                        strokeWidth={0.45}
+                        opacity={0.95}
+                      />
+                      <line
+                        x1={g.x}
+                        y1={g.y}
+                        x2={tip.x}
+                        y2={tip.y}
+                        stroke="#5c3d2e"
+                        strokeWidth={CRANK.armWidth * 0.35}
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1={g.x}
+                        y1={g.y}
+                        x2={tip.x}
+                        y2={tip.y}
+                        stroke="#d4a84b"
+                        strokeWidth={CRANK.armWidth * 0.22}
+                        strokeLinecap="round"
+                      />
+                      <circle
+                        cx={tip.x}
+                        cy={tip.y}
+                        r={CRANK.handleDiameter / 2}
+                        fill="#a85a32"
+                        stroke="#5c3d2e"
+                        strokeWidth={0.4}
+                      />
+                      <circle
+                        cx={tip.x}
+                        cy={tip.y}
+                        r={1.6}
+                        fill="#fff8e7"
+                        opacity={0.45}
+                      />
+                      <text
+                        x={g.x}
+                        y={g.y + hubR + 3.2}
+                        textAnchor="middle"
+                        className="crank-label"
+                      >
+                        manivelle
+                      </text>
+                    </g>
+                  )
+                })()}
+              {!isDriver && (
+                <line
+                  x1={g.x}
+                  y1={g.y}
+                  x2={g.x + Math.cos(g.angle) * g.pitchRadius}
+                  y2={g.y + Math.sin(g.angle) * g.pitchRadius}
+                  stroke="#fff8e7"
+                  strokeWidth={0.5}
+                  opacity={0.55}
+                  style={{ pointerEvents: 'none' }}
+                />
+              )}
+              {!isDriver && (
+                <text
+                  x={g.x + gearLabelOffset(g).x}
+                  y={g.y + gearLabelOffset(g).y}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  className="gear-emboss"
+                  style={{ pointerEvents: 'none' }}
+                >
+                  {gearLabelLines(g).map((line, li, arr) => (
+                    <tspan
+                      key={line}
+                      x={g.x + gearLabelOffset(g).x}
+                      dy={
+                        li === 0
+                          ? arr.length === 1
+                            ? 0
+                            : -((arr.length - 1) * 2.4) / 2
+                          : 2.4
+                      }
+                    >
+                      {line}
+                    </tspan>
+                  ))}
+                </text>
+              )}
               <text
                 x={g.x}
                 y={g.y + g.tipRadius + 4.8}
@@ -420,7 +523,7 @@ export function GearViewer({
                 className="gear-label"
                 style={{ pointerEvents: 'none' }}
               >
-                Ø{Math.round(g.tipRadius * 2)} mm
+                {isDriver ? 'moteur · ' : ''}Ø{Math.round(g.tipRadius * 2)} mm
               </text>
             </g>
           )

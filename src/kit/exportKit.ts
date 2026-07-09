@@ -3,6 +3,7 @@ import { serialize as serialize3mf } from '@jscad/3mf-serializer'
 import type Geom3 from '@jscad/modeling/src/geometries/geom3/type'
 import JSZip from 'jszip'
 import { saveAs } from 'file-saver'
+import { crankSolid, driverPinSolid } from '../gear/crank'
 import { gearSolid, pinsSolid, plateSolid } from '../gear/gearSolid'
 import type { KitSettings, PlacedGear } from '../gear/types'
 
@@ -56,11 +57,28 @@ export async function exportKitZip(
   const dossier = zip.folder('kit-engrenages')!
 
   gears.forEach((g, i) => {
-    const solid = gearSolid(g)
+    const isDriver = i === 0
+    const solid = gearSolid(g, { crankPegs: isDriver })
     const n = i + 1
-    dossier.file(`engrenage-${n}-${g.teeth}dents.stl`, stlBuffer(solid))
-    dossier.file(`engrenage-${n}-${g.teeth}dents.3mf`, threemfBuffer(solid))
+    const suffix = isDriver ? '-moteur' : ''
+    dossier.file(
+      `engrenage-${n}-${g.teeth}dents${suffix}.stl`,
+      stlBuffer(solid),
+    )
+    dossier.file(
+      `engrenage-${n}-${g.teeth}dents${suffix}.3mf`,
+      threemfBuffer(solid),
+    )
   })
+
+  // Crank for the main (driver) gear
+  const crank = crankSolid(kit)
+  dossier.file('manivelle.stl', stlBuffer(crank))
+  dossier.file('manivelle.3mf', threemfBuffer(crank))
+
+  // Longer pin for the driver so the crank fits above the gear
+  dossier.file('broche-moteur.stl', stlBuffer(driverPinSolid(kit)))
+  dossier.file('broche-moteur.3mf', threemfBuffer(driverPinSolid(kit)))
 
   // One universal plate — reuse across all configurations
   const plate = plateSolid(kit)

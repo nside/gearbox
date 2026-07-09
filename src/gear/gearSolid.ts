@@ -1,5 +1,6 @@
 import { booleans, extrusions, primitives, transforms } from '@jscad/modeling'
 import type Geom3 from '@jscad/modeling/src/geometries/geom3/type'
+import { CRANK } from './crank'
 import { gearLabelSolid, embossedText } from './gearLabel'
 import { gearOutlinePoints } from './gearProfile'
 import { plateBoundsFromKit, plateSize } from './grid'
@@ -10,7 +11,10 @@ const { extrudeLinear } = extrusions
 const { subtract, union } = booleans
 const { translate } = transforms
 
-export function gearSolid(spec: GearSpec): Geom3 {
+export function gearSolid(
+  spec: GearSpec,
+  options: { crankPegs?: boolean } = {},
+): Geom3 {
   const points = gearOutlinePoints(
     spec.teeth,
     spec.module,
@@ -27,6 +31,26 @@ export function gearSolid(spec: GearSpec): Geom3 {
       segments: 48,
     })
     solid = subtract(solid, translate([0, 0, -1], bore)) as Geom3
+  }
+
+  // Holes for the crank locking pegs (driver / main gear only)
+  if (options.crankPegs) {
+    for (const [px, py] of [
+      [CRANK.pegRadius, 0],
+      [-CRANK.pegRadius, 0],
+    ] as const) {
+      solid = subtract(
+        solid,
+        translate(
+          [px, py, spec.thickness / 2],
+          cylinder({
+            radius: CRANK.pegDiameter / 2 + 0.15,
+            height: spec.thickness + 2,
+            segments: 24,
+          }),
+        ),
+      ) as Geom3
+    }
   }
 
   const label = gearLabelSolid(spec)

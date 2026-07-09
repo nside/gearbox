@@ -25,12 +25,14 @@ Ouvre l'URL affichée (souvent `http://localhost:5173`).
 
 **Imprimer le kit** télécharge `kit-engrenages.zip` avec :
 
-- `engrenage-N-Xdents.stl` / `.3mf`
+- `engrenage-N-Xdents.stl` / `.3mf` (le nº1 est le moteur, avec trous pour la manivelle)
+- `manivelle.stl` / `.3mf` — poignée pour tourner le train à la main
+- `broche-moteur.stl` — axe plus long pour la manivelle
 - `plaque-universelle.stl` / `.3mf` — grille de trous, réutilisable
 - `broches-xN.stl` / `.3mf` — broches amovibles (une par engrenage + rechange)
 - `broche.stl` — une broche seule
 
-Imprime la plaque une fois. Pour chaque nouveau train, place les broches dans les trous voulus, enfile les engrenages.
+Imprime la plaque une fois. Place les broches, enfile les engrenages, clips la manivelle sur le moteur.
 
 ## Licence
 

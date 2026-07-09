@@ -8,7 +8,7 @@ export const MODE_INFO: Record<
     label: 'Découverte',
     blurb: 'Joue avec 2 ou 3 engrenages',
     lesson:
-      'Quand deux engrenages se touchent, ils tournent en sens inverse. Plus un engrenage a de dents, plus il tourne lentement.',
+      'L’engrenage moteur a une manivelle. Quand deux engrenages se touchent, ils tournent en sens inverse. Plus un engrenage a de dents, plus il tourne lentement.',
   },
   explorateur: {
     label: 'Explorateur',
@@ -58,7 +58,7 @@ export function explainRatio(gears: PlacedGear[]): {
 
 export function explainTeeth(teeth: number, isDriver: boolean): string {
   if (isDriver) {
-    return `Moteur · ${teeth} dents — c’est lui qui entraîne les autres.`
+    return `Moteur · ${teeth} dents — tourne-le avec la manivelle pour entraîner les autres.`
   }
   if (teeth <= 16) {
     return `${teeth} dents — petit et rapide quand il est entraîné par un plus grand.`
@@ -108,7 +108,11 @@ export const CONCEPTS = {
   },
   kit: {
     title: 'Kit',
-    text: 'Fichiers STL et 3MF : engrenages (paramètres en relief) + plaque-universelle + broches. Imprime la plaque une fois, réutilise-la.',
+    text: 'Fichiers STL et 3MF : engrenages (paramètres en relief) + manivelle + plaque-universelle + broches. Imprime la plaque une fois, réutilise-la.',
+  },
+  manivelle: {
+    title: 'Manivelle',
+    text: 'Poignée sur l’engrenage moteur. Deux picots s’enfoncent dans le premier engrenage : tu tournes à la main, tout le train suit.',
   },
   marquage: {
     title: 'Marquage',

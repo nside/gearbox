@@ -287,6 +287,15 @@ body {
   stroke-width: 0.35px;
 }
 
+.crank-label {
+  font-family: 'Figtree', system-ui, sans-serif;
+  font-size: 2.4px;
+  font-weight: 800;
+  fill: #5c3d2e;
+  opacity: 0.85;
+  letter-spacing: 0.04em;
+}
+
 .gear-hud-stack {
   position: absolute;
   transform: translate(-50%, -118%);
