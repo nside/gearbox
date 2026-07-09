@@ -73,7 +73,7 @@ export function nearestHole(
 
 /**
  * Ideal meshing distance for two spur gears (mm).
- * With gridPitch === module, this lands on a hole when (z1+z2) is even.
+ * With layout pitch = module, this lands on a hole when (z1+z2) is even.
  */
 export function idealCenterDistance(
   teethA: number,
@@ -84,8 +84,44 @@ export function idealCenterDistance(
 }
 
 /**
+ * Plate hole pitch: multiple of the module, large enough that holes don't overlap.
+ * Only used when the physical plate is included.
+ */
+export function gridPitchFor(
+  module: number,
+  holeDiameter: number,
+  wallMm = 1.2,
+): number {
+  const minPitch = holeDiameter + wallMm
+  const n = Math.max(1, Math.ceil(minPitch / module - 1e-9))
+  return Number((n * module).toFixed(4))
+}
+
+/**
+ * Kit used for placing gears.
+ * Without a plate: fine virtual grid at module pitch (exact mesh).
+ * With a plate: real hole grid (coarser, printable).
+ */
+export function layoutKit(kit: KitSettings, module: number): KitSettings {
+  if (kit.includePlate) {
+    return {
+      ...kit,
+      gridPitch: gridPitchFor(module, kit.holeDiameter),
+    }
+  }
+  // Virtual breadboard at module spacing — plenty of room for the train
+  return {
+    ...kit,
+    gridPitch: module,
+    gridCols: 61,
+    gridRows: 41,
+  }
+}
+
+/**
  * Find a grid hole near the ideal mesh distance from a parent hole,
  * preferring the given connection angle.
+ * Never places closer than ideal — that would jam the teeth together.
  */
 export function findMeshHole(
   parent: Pick<PlacedGear, 'x' | 'y' | 'teeth' | 'module' | 'gridCol' | 'gridRow'>,
@@ -96,8 +132,9 @@ export function findMeshHole(
 ): GridHole {
   const ideal = idealCenterDistance(parent.teeth, childTeeth, parent.module)
   const pitch = kit.gridPitch
-  // Accept holes within ~0.55 pitch of ideal distance
-  const tol = pitch * 0.55 + 0.01
+  // Allow a little overshoot (looser mesh), never undershoot
+  const maxOver = pitch * 0.55 + 0.01
+  const minDist = ideal - 0.05
 
   let best: GridHole | null = null
   let bestScore = Infinity
@@ -110,14 +147,14 @@ export function findMeshHole(
 
       const pos = holePosition(col, row, kit)
       const dist = Math.hypot(pos.x - parent.x, pos.y - parent.y)
-      const distErr = Math.abs(dist - ideal)
-      if (distErr > tol) continue
+      if (dist < minDist) continue
+      const distErr = dist - ideal // ≥ 0 after minDist check
+      if (distErr > maxOver) continue
 
       const ang = Math.atan2(pos.y - parent.y, pos.x - parent.x)
       let angErr = Math.abs(ang - preferredAngle)
       while (angErr > Math.PI) angErr = Math.abs(angErr - 2 * Math.PI)
 
-      // Prefer correct distance, then angle
       const score = distErr * 20 + angErr
       if (score < bestScore) {
         bestScore = score
@@ -128,38 +165,39 @@ export function findMeshHole(
 
   if (best) return best
 
-  // Fallback: nearest hole to the ideal free-space position
+  // Fallback: nearest hole at or beyond ideal distance along preferred angle
   const idealX = parent.x + Math.cos(preferredAngle) * ideal
   const idealY = parent.y + Math.sin(preferredAngle) * ideal
-  const snapped = nearestHole(idealX, idealY, kit)
-  if (
-    !occupied.has(`${snapped.col},${snapped.row}`) &&
-    !(snapped.col === parent.gridCol && snapped.row === parent.gridRow)
-  ) {
-    return snapped
-  }
 
-  // Last resort: any free hole closest to ideal point
   let fallback: GridHole | null = null
-  let fallbackDist = Infinity
+  let fallbackScore = Infinity
   for (const h of allHoles(kit)) {
     const key = `${h.col},${h.row}`
     if (occupied.has(key)) continue
     if (h.col === parent.gridCol && h.row === parent.gridRow) continue
-    const d = Math.hypot(h.x - idealX, h.y - idealY)
-    if (d < fallbackDist) {
-      fallbackDist = d
+    const dist = Math.hypot(h.x - parent.x, h.y - parent.y)
+    if (dist < minDist) continue
+    const toIdeal = Math.hypot(h.x - idealX, h.y - idealY)
+    const score = toIdeal + Math.max(0, dist - ideal) * 0.5
+    if (score < fallbackScore) {
+      fallbackScore = score
       fallback = h
     }
   }
-  return fallback ?? snapped
+  if (fallback) return fallback
+
+  // Last resort: nearest free hole (may be tight — better than nothing)
+  return nearestHole(idealX, idealY, kit)
 }
 
 export function occupiedKeys(gears: PlacedGear[]): Set<string> {
   return new Set(gears.map((g) => `${g.gridCol},${g.gridRow}`))
 }
 
-/** Sync grid pitch with module so meshing distances hit holes */
+/** Sync grid pitch with module + hole size so meshing hits holes without overlap */
 export function kitForModule(kit: KitSettings, module: number): KitSettings {
-  return { ...kit, gridPitch: module }
+  return {
+    ...kit,
+    gridPitch: gridPitchFor(module, kit.holeDiameter),
+  }
 }

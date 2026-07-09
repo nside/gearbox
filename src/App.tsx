@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { KitSettings, Mode, PlacedGear } from './gear/types'
 import { DEFAULT_KIT } from './gear/types'
 import { createGearSpec } from './gear/gearProfile'
-import { kitForModule, occupiedKeys } from './gear/grid'
+import { kitForModule, occupiedKeys, gridPitchFor } from './gear/grid'
 import {
   addGearToTrain,
   createDefaultTrain,
@@ -41,6 +41,20 @@ function loadSaved(): SavedState | null {
   }
 }
 
+function migrateKit(raw: Partial<KitSettings> | undefined, module: number): KitSettings {
+  const base = { ...DEFAULT_KIT, ...raw }
+  // Old default was 41×25 at pitch=module — holes overlapped and plate was huge
+  const oldHugeGrid =
+    (raw?.gridCols ?? 0) >= 30 || (raw?.gridRows ?? 0) >= 20
+  return {
+    ...base,
+    includePlate: raw?.includePlate ?? false,
+    gridCols: oldHugeGrid ? DEFAULT_KIT.gridCols : base.gridCols,
+    gridRows: oldHugeGrid ? DEFAULT_KIT.gridRows : base.gridRows,
+    gridPitch: gridPitchFor(module, base.holeDiameter),
+  }
+}
+
 function buildTrain(
   teeth: number[],
   module: number,
@@ -73,9 +87,8 @@ export default function App() {
   const saved = loadSaved()
   const [mode, setMode] = useState<Mode>(saved?.mode ?? 'decouverte')
   const initialModule = saved?.module ?? 2
-  const [kit, setKit] = useState<KitSettings>(() =>
-    kitForModule(saved?.kit ?? DEFAULT_KIT, initialModule),
-  )
+  const initialKit = migrateKit(saved?.kit, initialModule)
+  const [kit, setKit] = useState<KitSettings>(() => initialKit)
   const [module, setModule] = useState(initialModule)
   const [thickness, setThickness] = useState(saved?.thickness ?? 6)
   const [boreDiameter, setBore] = useState(saved?.boreDiameter ?? 5.2)
@@ -85,14 +98,14 @@ export default function App() {
       initialModule,
       saved?.thickness ?? 6,
       saved?.boreDiameter ?? 5.2,
-      kitForModule(saved?.kit ?? DEFAULT_KIT, initialModule),
+      initialKit,
       saved?.angles ?? [],
     ),
   )
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [spinning, setSpinning] = useState(false)
   const [exporting, setExporting] = useState(false)
-  const [showPlate, setShowPlate] = useState(true)
+  const [showPlate, setShowPlate] = useState(initialKit.includePlate)
   const [message, setMessage] = useState<string | null>(null)
   const [showLexique, setShowLexique] = useState(false)
 
@@ -174,7 +187,9 @@ export default function App() {
     try {
       await exportKitZip(gears, kit)
       setMessage(
-        'Kit téléchargé ! Ouvre le ZIP dans Bambu Studio : engrenages, plaque-universelle et broches à imprimer.',
+        kit.includePlate
+          ? 'Kit téléchargé ! Engrenages, plaque et broches — ouvre le ZIP dans Bambu Studio.'
+          : 'Kit téléchargé ! Engrenages et broches (sans plaque). Ouvre le ZIP dans Bambu Studio.',
       )
     } catch (err) {
       console.error(err)
@@ -182,6 +197,39 @@ export default function App() {
     } finally {
       setExporting(false)
     }
+  }
+
+  const updateKit = (partial: Partial<KitSettings>) => {
+    setKit((prev) => {
+      let next = { ...prev, ...partial }
+      if (partial.holeDiameter !== undefined) {
+        next = {
+          ...next,
+          gridPitch: gridPitchFor(module, next.holeDiameter),
+        }
+      }
+      if (partial.includePlate !== undefined) {
+        setShowPlate(partial.includePlate)
+        // Layout pitch changes with plate on/off — re-place the train
+        rebuildWithParams(module, thickness, boreDiameter, next)
+      }
+      return next
+    })
+  }
+
+  // Rebuild train when grid geometry changes
+  const onKitGrid = (partial: Partial<KitSettings>) => {
+    setKit((prev) => {
+      let next = { ...prev, ...partial }
+      if (partial.holeDiameter !== undefined) {
+        next = {
+          ...next,
+          gridPitch: gridPitchFor(module, next.holeDiameter),
+        }
+      }
+      rebuildWithParams(module, thickness, boreDiameter, next)
+      return next
+    })
   }
 
   return (
@@ -228,7 +276,15 @@ export default function App() {
               type="button"
               className="chrome-toggle"
               title={CONCEPTS.plaque.text}
-              onClick={() => setShowPlate((s) => !s)}
+              onClick={() => {
+                const next = !showPlate
+                setShowPlate(next)
+                setKit((k) => {
+                  const updated = { ...k, includePlate: next }
+                  rebuildWithParams(module, thickness, boreDiameter, updated)
+                  return updated
+                })
+              }}
             >
               {showPlate ? 'Plaque' : 'Sans plaque'}
             </button>
@@ -266,7 +322,9 @@ export default function App() {
               setBore(b)
               rebuildWithParams(module, thickness, b, kit)
             }}
-            onKit={(partial) => setKit((k) => ({ ...k, ...partial }))}
+            onKit={(partial) => updateKit(partial)}
+            onKitGrid={(partial) => onKitGrid(partial)}
+            module={module}
           />
         </div>
       </main>

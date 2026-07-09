@@ -35,6 +35,8 @@ export interface PlacedGear extends GearSpec {
 }
 
 export interface KitSettings {
+  /** Include the universal plate in the printable kit (rarely needed) */
+  includePlate: boolean
   plateThickness: number
   /** Shaft diameter that gears spin on (mm) */
   axleDiameter: number
@@ -42,7 +44,11 @@ export interface KitSettings {
   axleHeight: number
   /** Margin around the hole grid (mm) */
   plateMargin: number
-  /** Spacing between hole centers (mm) — ideally = module */
+  /**
+   * Spacing between hole centers (mm).
+   * Must be a multiple of the module (so mesh distances hit holes)
+   * and ≥ holeDiameter + wall so holes don't overlap.
+   */
   gridPitch: number
   gridCols: number
   gridRows: number
@@ -61,14 +67,15 @@ export const DEFAULT_GEAR: Omit<GearParams, 'teeth'> = {
 }
 
 export const DEFAULT_KIT: KitSettings = {
+  includePlate: false,
   plateThickness: 3,
   axleDiameter: 5,
   axleHeight: 12,
   plateMargin: 8,
-  // pitch = module so center distances m*(z1+z2)/2 land on holes
-  gridPitch: 2,
-  gridCols: 41,
-  gridRows: 25,
+  // pitch = 4×module (8 mm): multiple of module, clears Ø5.2 holes
+  gridPitch: 8,
+  gridCols: 13,
+  gridRows: 9,
   holeDiameter: 5.2,
   pinCollarDiameter: 8,
 }

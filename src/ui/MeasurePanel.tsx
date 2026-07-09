@@ -116,26 +116,33 @@ export function MeasurePanel({
       )}
 
       <div className="measure-block">
-        <h3>Plaque universelle</h3>
-        <Row
-          label="Taille"
-          value={`${fmtMm(m.plate.width, 0)} × ${fmtMm(m.plate.depth, 0)}`}
-          tip={CONCEPTS.plaque.text}
-        />
-        <Row
-          label="Trous"
-          value={`${m.plate.holes} (pas ${fmtMm(m.plate.pitch)})`}
-          tip="Grille fixe : tu places les broches où tu veux."
-        />
+        <h3>{kit.includePlate ? 'Plaque universelle' : 'Broches'}</h3>
+        {kit.includePlate ? (
+          <>
+            <Row
+              label="Taille"
+              value={`${fmtMm(m.plate.width, 0)} × ${fmtMm(m.plate.depth, 0)}`}
+              tip={CONCEPTS.plaque.text}
+            />
+            <Row
+              label="Trous"
+              value={`${m.plate.holes} (pas ${fmtMm(m.plate.pitch)})`}
+              tip={CONCEPTS.grille.text}
+            />
+          </>
+        ) : (
+          <Row
+            label="Plaque"
+            value="non incluse"
+            tip={CONCEPTS.plaque.text}
+          />
+        )}
         <Row
           label="Trou / broche"
           value={`${fmtMm(m.axle.holeDiameter)} / Ø${fmtMm(m.axle.diameter, 0)}`}
           tip={CONCEPTS.axes.text}
         />
-        <Row
-          label="Hauteur axe"
-          value={fmtMm(m.axle.height, 0)}
-        />
+        <Row label="Hauteur axe" value={fmtMm(m.axle.height, 0)} />
       </div>
     </section>
   )

@@ -7,11 +7,14 @@ interface Props {
   mode: Mode
   gears: PlacedGear[]
   kit: KitSettings
+  module: number
   selectedIndex: number
   onModule: (module: number) => void
   onThickness: (thickness: number) => void
   onBore: (bore: number) => void
   onKit: (kit: Partial<KitSettings>) => void
+  /** Kit changes that affect gear placement (cols/rows/holes) */
+  onKitGrid: (kit: Partial<KitSettings>) => void
 }
 
 const MODULE_OPTIONS = [
@@ -51,16 +54,42 @@ const BORE_OPTIONS = [
   },
 ]
 
+const PLATE_SIZE_OPTIONS = [
+  {
+    value: 'S',
+    cols: 9,
+    rows: 7,
+    label: 'S',
+    hint: 'Compact — ~9×7 trous',
+  },
+  {
+    value: 'M',
+    cols: 13,
+    rows: 9,
+    label: 'M',
+    hint: 'Moyen — ~13×9 trous (défaut)',
+  },
+  {
+    value: 'L',
+    cols: 17,
+    rows: 11,
+    label: 'L',
+    hint: 'Grand — ~17×11 trous',
+  },
+] as const
+
 /** Compact inspector — only advanced print params (teeth/layout are on-canvas). */
 export function Inspector({
   mode,
   gears,
   kit,
+  module,
   selectedIndex,
   onModule,
   onThickness,
   onBore,
   onKit,
+  onKitGrid,
 }: Props) {
   if (mode !== 'ingenieur') return null
 
@@ -76,6 +105,11 @@ export function Inspector({
         ? opt
         : best,
     ).value
+
+  const plateSize =
+    PLATE_SIZE_OPTIONS.find(
+      (o) => o.cols === kit.gridCols && o.rows === kit.gridRows,
+    )?.value ?? 'M'
 
   return (
     <aside className="inspector" aria-label="Réglages impression">
@@ -125,19 +159,68 @@ export function Inspector({
         onChange={(axleHeight) => onKit({ axleHeight })}
       />
 
-      <div className="inspector-info" title={CONCEPTS.grille.text}>
-        <span className="inspector-info-label">Grille universelle</span>
-        <p>
-          Pas = module ({kit.gridPitch} mm) · {kit.gridCols}×{kit.gridRows}{' '}
-          trous. Le pas suit le module pour que les engrenages qui s’engrènent
-          tombent pile sur des trous. Place les broches où tu veux.
-        </p>
+      <div className="inspector-section">
+        <div className="inspector-section-head">
+          <span className="stepper-label">Plaque universelle</span>
+          <button
+            type="button"
+            className={`chip ${kit.includePlate ? 'active' : ''}`}
+            aria-pressed={kit.includePlate}
+            title={CONCEPTS.plaque.text}
+            onClick={() => onKit({ includePlate: !kit.includePlate })}
+          >
+            {kit.includePlate ? 'Dans le kit' : 'Sans plaque'}
+          </button>
+        </div>
+        <p className="control-explain">{CONCEPTS.plaque.text}</p>
+
+        {kit.includePlate && (
+          <>
+            <ChoiceChips
+              label="Taille de la grille"
+              value={plateSize}
+              options={PLATE_SIZE_OPTIONS.map((o) => ({
+                value: o.value,
+                label: o.label,
+                hint: o.hint,
+              }))}
+              explain={`Pas ${kit.gridPitch} mm (multiple du module ${module}) · ${kit.gridCols}×${kit.gridRows} trous.`}
+              onChange={(size) => {
+                const opt = PLATE_SIZE_OPTIONS.find((o) => o.value === size)
+                if (opt) onKitGrid({ gridCols: opt.cols, gridRows: opt.rows })
+              }}
+            />
+            <Stepper
+              label="Épaisseur plaque"
+              value={kit.plateThickness}
+              min={2}
+              max={6}
+              step={0.5}
+              onChange={(plateThickness) => onKit({ plateThickness })}
+            />
+            <Stepper
+              label="Marge autour"
+              value={kit.plateMargin}
+              min={4}
+              max={16}
+              step={1}
+              onChange={(plateMargin) => onKit({ plateMargin })}
+            />
+            <div className="inspector-info" title={CONCEPTS.grille.text}>
+              <span className="inspector-info-label">Pas de grille</span>
+              <p>
+                {kit.gridPitch} mm — multiple du module ({module} mm) et assez
+                grand pour des trous Ø{kit.holeDiameter} mm sans chevauchement.
+              </p>
+            </div>
+          </>
+        )}
       </div>
 
       <p className="hint">
         Astuce P1S : module {DEFAULT_GEAR.module}, trou Ø5 (alésage{' '}
-        {DEFAULT_GEAR.boreDiameter} mm), PLA. Imprime la plaque une fois,
-        réutilise-la avec de nouvelles broches.
+        {DEFAULT_GEAR.boreDiameter} mm), PLA. La plaque est optionnelle — tu
+        peux monter les engrenages autrement.
       </p>
     </aside>
   )

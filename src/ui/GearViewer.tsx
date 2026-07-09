@@ -5,9 +5,9 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { CRANK, crankArmTip } from '../gear/crank'
+import { CRANK, crankPinTip } from '../gear/crank'
 import { gearSvgPath } from '../gear/gearProfile'
-import { allHoles, nearestHole, plateBoundsFromKit } from '../gear/grid'
+import { allHoles, layoutKit, nearestHole, plateBoundsFromKit } from '../gear/grid'
 import type { KitSettings, Mode, PlacedGear } from '../gear/types'
 import { updateKinematics } from '../sim/kinematics'
 import { explainTeeth } from './concepts'
@@ -31,7 +31,11 @@ interface Props {
   onRemoveSelected: () => void
 }
 
-type DragState = { index: number } | null
+type DragState = {
+  index: number
+  x: number
+  y: number
+} | null
 
 function svgPoint(
   svg: SVGSVGElement,
@@ -67,8 +71,9 @@ export function GearViewer({
   const [driverAngle, setDriverAngle] = useState(0)
   const angleRef = useRef(0)
   const dragRef = useRef<DragState>(null)
-  const lastHoleRef = useRef<string | null>(null)
-  const [dragging, setDragging] = useState(false)
+  /** Full gear snapshot at pointer-down — other gears never leave these positions */
+  const frozenGearsRef = useRef<PlacedGear[] | null>(null)
+  const [dragTick, setDragTick] = useState(0)
 
   useEffect(() => {
     if (!spinning) return
@@ -85,33 +90,63 @@ export function GearViewer({
     return () => cancelAnimationFrame(frame)
   }, [spinning, rpm])
 
-  const animated = updateKinematics(gears, driverAngle)
-  const bounds = plateBoundsFromKit(kit)
-  const holes = useMemo(() => allHoles(kit), [kit])
+  const dragging = dragRef.current !== null
+  const dragIndex = dragRef.current?.index ?? -1
+
+  // While dragging: render from frozen snapshot + live pointer for ONE gear.
+  // Ignore parent `gears` updates entirely so nothing else can shift.
+  const displayGears = useMemo(() => {
+    const frozen = frozenGearsRef.current
+    const drag = dragRef.current
+    if (!frozen || !drag) return gears
+    return frozen.map((g, i) =>
+      i === drag.index ? { ...g, x: drag.x, y: drag.y } : g,
+    )
+    // dragTick forces re-read of refs during pointer moves
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gears, dragTick])
+
+  const animated = updateKinematics(displayGears, dragging ? 0 : driverAngle)
+  const module = animated[0]?.module ?? 2
+  const placeKit = useMemo(() => layoutKit(kit, module), [kit, module])
+  const plateBounds = plateBoundsFromKit(kit)
+  const holes = useMemo(
+    () => (showPlate ? allHoles(kit) : []),
+    [kit, showPlate],
+  )
   const holeCount = kit.gridCols * kit.gridRows
   const pinKeys = useMemo(
-    () => new Set(animated.map((g) => `${g.gridCol},${g.gridRow}`)),
-    [animated],
+    () => new Set(gears.map((g) => `${g.gridCol},${g.gridRow}`)),
+    [gears],
   )
 
+  // Fit view to plate when shown; otherwise a fixed origin-centered canvas
+  // (never recenters on the train — moving one gear must not slide the others).
   const pad = 48
-  const driver = animated[0]
-  const tipPreview = driver ? crankArmTip(driver, driver.angle) : null
-  const crankPad = CRANK.handleDiameter / 2 + 6
-  let minX = bounds.minX
-  let minY = bounds.minY
-  let maxX = bounds.maxX
-  let maxY = bounds.maxY
-  if (tipPreview) {
-    minX = Math.min(minX, tipPreview.x - crankPad)
-    minY = Math.min(minY, tipPreview.y - crankPad)
-    maxX = Math.max(maxX, tipPreview.x + crankPad)
-    maxY = Math.max(maxY, tipPreview.y + crankPad)
+  let minX: number
+  let minY: number
+  let maxX: number
+  let maxY: number
+  if (showPlate) {
+    minX = plateBounds.minX
+    minY = plateBounds.minY
+    maxX = plateBounds.maxX
+    maxY = plateBounds.maxY
+  } else {
+    // ~enough for a 3–4 gear train at module 2–3; independent of positions
+    const half = Math.max(70, module * 40)
+    minX = -half
+    minY = -half
+    maxX = half
+    maxY = half
   }
   const vbW = maxX - minX + pad * 2
   const vbH = maxY - minY + pad * 2 + 6
   const ox = minX - pad
   const oy = minY - pad - 4
+  const bounds = showPlate
+    ? plateBounds
+    : { minX, minY, maxX, maxY, width: maxX - minX, depth: maxY - minY }
 
   const selected =
     selectedIndex >= 0 ? (animated[selectedIndex] ?? null) : null
@@ -139,10 +174,15 @@ export function GearViewer({
   const holeR = kit.holeDiameter / 2
   const collarR = kit.pinCollarDiameter / 2
 
-  const endDrag = () => {
+  const endDrag = (commit: boolean) => {
+    const drag = dragRef.current
     dragRef.current = null
-    lastHoleRef.current = null
-    setDragging(false)
+    frozenGearsRef.current = null
+    setDragTick((n) => n + 1)
+    if (commit && drag) {
+      const hole = nearestHole(drag.x, drag.y, placeKit)
+      onMoveToHole(drag.index, hole.col, hole.row)
+    }
   }
 
   const onPointerDownGear = (e: ReactPointerEvent, index: number) => {
@@ -151,11 +191,15 @@ export function GearViewer({
     const svg = svgRef.current
     if (!svg) return
     onSelect(index)
-    if (!animated[index]) return
-    const g = animated[index]
-    dragRef.current = { index }
-    lastHoleRef.current = `${g.gridCol},${g.gridRow}`
-    setDragging(true)
+    if (!gears[index]) return
+    // Deep-freeze every gear's position; only this index will be updated while dragging
+    frozenGearsRef.current = gears.map((g) => ({ ...g }))
+    dragRef.current = {
+      index,
+      x: gears[index].x,
+      y: gears[index].y,
+    }
+    setDragTick((n) => n + 1)
     svg.setPointerCapture(e.pointerId)
   }
 
@@ -164,18 +208,15 @@ export function GearViewer({
     const svg = svgRef.current
     if (!drag || !svg) return
     const p = svgPoint(svg, e.clientX, e.clientY)
-    const hole = nearestHole(p.x, p.y, kit)
-    const key = `${hole.col},${hole.row}`
-    if (key === lastHoleRef.current) return
-    lastHoleRef.current = key
-    onMoveToHole(drag.index, hole.col, hole.row)
+    dragRef.current = { index: drag.index, x: p.x, y: p.y }
+    setDragTick((n) => n + 1)
   }
 
   const onPointerUp = (e: ReactPointerEvent) => {
     if (svgRef.current?.hasPointerCapture(e.pointerId)) {
       svgRef.current.releasePointerCapture(e.pointerId)
     }
-    endDrag()
+    endDrag(true)
   }
 
   return (
@@ -259,51 +300,57 @@ export function GearViewer({
           </g>
         )}
 
-        {animated.map((g, i) => {
-          if (i === 0) return null
-          const parent = animated[i - 1]
-          const midX = (parent.x + g.x) / 2
-          const midY = (parent.y + g.y) / 2
-          const dist = centerDistance(parent, g)
-          const ang = Math.atan2(g.y - parent.y, g.x - parent.x)
-          const labelOff = 3.2
-          const lx = midX + Math.cos(ang + Math.PI / 2) * labelOff
-          const ly = midY + Math.sin(ang + Math.PI / 2) * labelOff
-          return (
-            <g key={`link-${g.id}`} style={{ pointerEvents: 'none' }}>
-              <line
-                x1={parent.x}
-                y1={parent.y}
-                x2={g.x}
-                y2={g.y}
-                stroke="#1c1712"
-                strokeWidth={0.35}
-                strokeDasharray="1.2 1.4"
-                opacity={0.28}
-              />
-              <text
-                x={lx}
-                y={ly}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                className="dim-label"
-              >
-                {fmtMm(dist)}
-              </text>
-            </g>
-          )
-        })}
+        {/* Distance labels — hide while dragging so the moving link doesn't look like the other gear */}
+        {!dragging &&
+          animated.map((g, i) => {
+            if (i === 0) return null
+            const parent = animated[i - 1]
+            const midX = (parent.x + g.x) / 2
+            const midY = (parent.y + g.y) / 2
+            const dist = centerDistance(parent, g)
+            const ang = Math.atan2(g.y - parent.y, g.x - parent.x)
+            const labelOff = 3.2
+            const lx = midX + Math.cos(ang + Math.PI / 2) * labelOff
+            const ly = midY + Math.sin(ang + Math.PI / 2) * labelOff
+            return (
+              <g key={`link-${g.id}`} style={{ pointerEvents: 'none' }}>
+                <line
+                  x1={parent.x}
+                  y1={parent.y}
+                  x2={g.x}
+                  y2={g.y}
+                  stroke="#1c1712"
+                  strokeWidth={0.35}
+                  strokeDasharray="1.2 1.4"
+                  opacity={0.28}
+                />
+                <text
+                  x={lx}
+                  y={ly}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  className="dim-label"
+                >
+                  {fmtMm(dist)}
+                </text>
+              </g>
+            )
+          })}
 
         {animated.map((g, i) => {
           const isSelected = i === selectedIndex
           const isDriver = i === 0
+          const isDragged = i === dragIndex
           return (
             <g
               key={g.id}
-              className={`gear-hit ${isSelected ? 'is-selected' : ''} ${isDriver ? 'is-driver' : ''}`}
-              filter="url(#softShadow)"
+              className={`gear-hit ${isSelected ? 'is-selected' : ''} ${isDriver ? 'is-driver' : ''} ${isDragged ? 'is-dragging-gear' : ''}`}
+              filter={dragging ? undefined : 'url(#softShadow)'}
               onPointerDown={(e) => onPointerDownGear(e, i)}
-              style={{ cursor: 'grab' }}
+              style={{
+                cursor: isDragged ? 'grabbing' : 'grab',
+                opacity: dragging && !isDragged ? 0.85 : 1,
+              }}
             >
               {isSelected && (
                 <>
@@ -394,30 +441,6 @@ export function GearViewer({
                 opacity={0.85}
                 style={{ pointerEvents: 'none' }}
               />
-              {/* Crank peg sockets on the driver gear */}
-              {isDriver &&
-                (
-                  [
-                    [CRANK.pegRadius, 0],
-                    [-CRANK.pegRadius, 0],
-                  ] as const
-                ).map(([lx, ly], pi) => {
-                  const c = Math.cos(g.angle)
-                  const s = Math.sin(g.angle)
-                  const px = g.x + lx * c - ly * s
-                  const py = g.y + lx * s + ly * c
-                  return (
-                    <circle
-                      key={`peg-${pi}`}
-                      cx={px}
-                      cy={py}
-                      r={CRANK.pegDiameter / 2}
-                      fill="#1a1208"
-                      opacity={0.7}
-                      style={{ pointerEvents: 'none' }}
-                    />
-                  )
-                })}
               {!isDriver && (
                 <line
                   x1={g.x}
@@ -469,71 +492,37 @@ export function GearViewer({
           )
         })}
 
-        {/* Manivelle drawn ABOVE gears — outside softShadow filter so the arm is not clipped */}
+        {/* Turn pin on the driver — small vertical peg on the gear face */}
         {animated[0] &&
           (() => {
             const g = animated[0]
-            const tip = crankArmTip(g, g.angle)
-            const hubR = CRANK.hubDiameter / 2
-            const armW = Math.max(4, CRANK.armWidth * 0.55)
+            const tip = crankPinTip(g, g.angle)
+            const r = CRANK.pinDiameter / 2
             return (
               <g className="crank" style={{ pointerEvents: 'none' }}>
                 <circle
-                  cx={g.x}
-                  cy={g.y}
-                  r={hubR}
-                  fill="#e0b84a"
+                  cx={tip.x}
+                  cy={tip.y}
+                  r={CRANK.collarDiameter / 2}
+                  fill="#c9a227"
                   stroke="#5c3d2e"
-                  strokeWidth={0.7}
-                />
-                <circle
-                  cx={g.x}
-                  cy={g.y}
-                  r={g.boreDiameter / 2 + 0.3}
-                  fill="#1a1208"
-                  opacity={0.75}
-                />
-                <line
-                  x1={g.x}
-                  y1={g.y}
-                  x2={tip.x}
-                  y2={tip.y}
-                  stroke="#5c3d2e"
-                  strokeWidth={armW}
-                  strokeLinecap="round"
-                />
-                <line
-                  x1={g.x}
-                  y1={g.y}
-                  x2={tip.x}
-                  y2={tip.y}
-                  stroke="#f0c95a"
-                  strokeWidth={armW * 0.55}
-                  strokeLinecap="round"
+                  strokeWidth={0.45}
                 />
                 <circle
                   cx={tip.x}
                   cy={tip.y}
-                  r={CRANK.handleDiameter / 2 + 0.8}
+                  r={r}
                   fill="#a85a32"
                   stroke="#3d2416"
-                  strokeWidth={0.6}
+                  strokeWidth={0.4}
                 />
                 <circle
                   cx={tip.x}
                   cy={tip.y}
-                  r={2.2}
+                  r={0.7}
                   fill="#fff8e7"
                   opacity={0.55}
                 />
-                <text
-                  x={tip.x}
-                  y={tip.y + CRANK.handleDiameter / 2 + 4}
-                  textAnchor="middle"
-                  className="crank-label"
-                >
-                  manivelle
-                </text>
               </g>
             )
           })()}

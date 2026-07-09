@@ -80,10 +80,12 @@ export async function exportKitZip(
   dossier.file('broche-moteur.stl', stlBuffer(driverPinSolid(kit)))
   dossier.file('broche-moteur.3mf', threemfBuffer(driverPinSolid(kit)))
 
-  // One universal plate — reuse across all configurations
-  const plate = plateSolid(kit)
-  dossier.file('plaque-universelle.stl', stlBuffer(plate))
-  dossier.file('plaque-universelle.3mf', threemfBuffer(plate))
+  // One universal plate — optional (rarely printed)
+  if (kit.includePlate) {
+    const plate = plateSolid(kit)
+    dossier.file('plaque-universelle.stl', stlBuffer(plate))
+    dossier.file('plaque-universelle.3mf', threemfBuffer(plate))
+  }
 
   // Removable pins: one per gear + a couple spares
   const pinCount = Math.max(gears.length + 2, 4)

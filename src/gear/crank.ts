@@ -1,122 +1,71 @@
-import { booleans, primitives, transforms } from '@jscad/modeling'
+import { primitives, transforms, booleans } from '@jscad/modeling'
 import type Geom3 from '@jscad/modeling/src/geometries/geom3/type'
-import { embossedText } from './gearLabel'
 import type { KitSettings, PlacedGear } from './types'
 
-const { cylinder, cuboid } = primitives
-const { subtract, union } = booleans
+const { cylinder } = primitives
+const { union } = booleans
 const { translate } = transforms
 
-/** Crank geometry tuned for kid hands + P1S PLA */
+/**
+ * Tiny vertical pin that plugs into a hole on the driver gear face.
+ * Grab the pin and turn — no long crank arm.
+ */
 export const CRANK = {
-  /** Hub outer diameter (mm) */
-  hubDiameter: 18,
-  hubHeight: 4,
-  /** Arm length from hub center to handle center (mm) */
-  armLength: 28,
-  armWidth: 9,
-  armThickness: 4,
-  /** Vertical handle */
-  handleDiameter: 10,
-  handleHeight: 18,
-  /** Pegs that lock into the driver gear face */
-  pegDiameter: 2.6,
-  pegLength: 2.2,
-  pegRadius: 5.5,
+  /** Distance from gear center to pin axis (mm) */
+  offset: 5.5,
+  /** Grab pin */
+  pinDiameter: 3.2,
+  pinHeight: 8,
+  /** Stem that presses into the gear face hole */
+  stemDiameter: 2.2,
+  stemLength: 2,
+  /** Small collar between stem and pin */
+  collarDiameter: 4.5,
+  collarHeight: 1.2,
 } as const
 
 /**
- * Printable crank for the driver (main) gear.
- * Hub slides onto the axle; two pegs lock into the gear face so turning
- * the handle turns the whole train.
+ * Printable turn pin for the driver (main) gear.
+ * Stem locks into a face hole; the tall pin is what you twist by hand.
  */
-export function crankSolid(kit: KitSettings): Geom3 {
+export function crankSolid(_kit: KitSettings): Geom3 {
   const c = CRANK
-  const boreR = kit.axleDiameter / 2 + 0.15 // slip fit on Ø5 shaft
 
-  let hub = cylinder({
-    radius: c.hubDiameter / 2,
-    height: c.hubHeight,
-    segments: 48,
-  })
-  hub = translate([0, 0, c.hubHeight / 2], hub) as Geom3
-
-  const bore = translate(
-    [0, 0, c.hubHeight / 2],
+  const stem = translate(
+    [0, 0, -c.stemLength / 2],
     cylinder({
-      radius: boreR,
-      height: c.hubHeight + 2,
-      segments: 48,
+      radius: c.stemDiameter / 2,
+      height: c.stemLength,
+      segments: 24,
     }),
   )
-  hub = subtract(hub, bore) as Geom3
 
-  // Locking pegs under the hub (into gear face)
-  const peg = (angle: number) =>
-    translate(
-      [
-        Math.cos(angle) * c.pegRadius,
-        Math.sin(angle) * c.pegRadius,
-        -c.pegLength / 2,
-      ],
-      cylinder({
-        radius: c.pegDiameter / 2,
-        height: c.pegLength,
-        segments: 24,
-      }),
-    )
-
-  const pegs = union(peg(0), peg(Math.PI)) as Geom3
-
-  // Arm from hub rim toward handle
-  const armLen = c.armLength - c.hubDiameter / 4
-  const arm = translate(
-    [c.hubDiameter / 4 + armLen / 2, 0, c.armThickness / 2],
-    cuboid({ size: [armLen, c.armWidth, c.armThickness] }),
-  )
-
-  // Handle post + rounded knob
-  const handleX = c.armLength
-  const post = translate(
-    [handleX, 0, c.handleHeight / 2],
+  const collar = translate(
+    [0, 0, c.collarHeight / 2],
     cylinder({
-      radius: c.handleDiameter / 2 - 1,
-      height: c.handleHeight,
-      segments: 32,
-    }),
-  )
-  const knob = translate(
-    [handleX, 0, c.handleHeight + 3],
-    cylinder({
-      radius: c.handleDiameter / 2,
-      height: 6,
+      radius: c.collarDiameter / 2,
+      height: c.collarHeight,
       segments: 32,
     }),
   )
 
-  let crank = union(hub, pegs, arm, post, knob) as Geom3
+  const pin = translate(
+    [0, 0, c.collarHeight + c.pinHeight / 2],
+    cylinder({
+      radius: c.pinDiameter / 2,
+      height: c.pinHeight,
+      segments: 32,
+    }),
+  )
 
-  const label = embossedText(['MANIVELLE'], {
-    height: 2.2,
-    stroke: 0.35,
-    depth: 0.45,
-  })
-  if (label) {
-    crank = union(
-      crank,
-      translate([c.armLength * 0.45, 0, c.armThickness], label),
-    ) as Geom3
-  }
-
-  return crank
+  return union(stem, collar, pin) as Geom3
 }
 
-/** Longer driver pin so the crank can sit above the gear */
+/** Longer driver pin so the turn pin clears the gear face */
 export function driverPinSolid(kit: KitSettings): Geom3 {
   const pegH = kit.plateThickness + 0.8
   const collarH = 1.5
-  // Extra length: gear thickness + crank hub + a little tip
-  const shaftH = kit.axleHeight + 6
+  const shaftH = kit.axleHeight + 4
 
   const peg = translate(
     [0, 0, pegH / 2],
@@ -148,21 +97,18 @@ export function driverPinSolid(kit: KitSettings): Geom3 {
   return union(peg, collar, shaft) as Geom3
 }
 
-/** Crank peg hole positions on the driver gear face (local XY) */
+/** Face-hole position for the turn pin (local XY on the driver gear) */
 export function crankPegPositions(): [number, number][] {
-  const r = CRANK.pegRadius
-  return [
-    [r, 0],
-    [-r, 0],
-  ]
+  return [[CRANK.offset, 0]]
 }
 
-export function crankArmTip(
+/** World position of the turn pin on a rotating gear */
+export function crankPinTip(
   gear: PlacedGear,
   angle: number,
 ): { x: number; y: number } {
   return {
-    x: gear.x + Math.cos(angle) * CRANK.armLength,
-    y: gear.y + Math.sin(angle) * CRANK.armLength,
+    x: gear.x + Math.cos(angle) * CRANK.offset,
+    y: gear.y + Math.sin(angle) * CRANK.offset,
   }
 }

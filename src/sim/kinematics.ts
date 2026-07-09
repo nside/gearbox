@@ -3,6 +3,7 @@ import { createGearSpec } from '../gear/gearProfile'
 import {
   findMeshHole,
   holePosition,
+  layoutKit,
   occupiedKeys,
 } from '../gear/grid'
 
@@ -40,9 +41,10 @@ export function placeDriver(
   col?: number,
   row?: number,
 ): PlacedGear {
-  const c = col ?? Math.floor((kit.gridCols - 1) / 2)
-  const r = row ?? Math.floor((kit.gridRows - 1) / 2)
-  const pos = holePosition(c, r, kit)
+  const lk = layoutKit(kit, spec.module)
+  const c = col ?? Math.floor((lk.gridCols - 1) / 2)
+  const r = row ?? Math.floor((lk.gridRows - 1) / 2)
+  const pos = holePosition(c, r, lk)
   return withHole(spec, { col: c, row: r, ...pos })
 }
 
@@ -53,11 +55,12 @@ export function placeMeshing(
   kit: KitSettings,
   occupied: Set<string>,
 ): PlacedGear {
+  const lk = layoutKit(kit, childSpec.module)
   const hole = findMeshHole(
     parent,
     childSpec.teeth,
     preferredAngle,
-    kit,
+    lk,
     occupied,
   )
   const connectionAngle = Math.atan2(hole.y - parent.y, hole.x - parent.x)
@@ -68,7 +71,10 @@ export function placeMeshing(
   })
 }
 
-/** Recompute rotations only — positions stay on their grid holes */
+/** Recompute rotations only — positions stay on their grid holes.
+ *  Connection angle is derived from current XY so moves don't need to
+ *  rewrite child links.
+ */
 export function updateKinematics(
   gears: PlacedGear[],
   driverAngle: number,
@@ -88,11 +94,12 @@ export function updateKinematics(
     const parent = byId.get(pid)!
     for (const child of gears.filter((g) => g.parentId === pid)) {
       const updated = byId.get(child.id)!
-      updated.angle = meshAngle(
-        parent,
-        child.teeth,
-        child.connectionAngle,
+      const connectionAngle = Math.atan2(
+        updated.y - parent.y,
+        updated.x - parent.x,
       )
+      updated.connectionAngle = connectionAngle
+      updated.angle = meshAngle(parent, child.teeth, connectionAngle)
       queue.push(child.id)
     }
   }
@@ -250,57 +257,8 @@ export function setConnectionAngleAt(
 }
 
 /**
- * Keep gears 0..keepThrough on their current holes; re-place children after.
- * Unlike rebuildChain, does NOT re-snap the kept gears via findMeshHole.
+ * Move one gear onto a hole. Other gears stay put — no chain rebuild.
  */
-function rebuildChildrenAfter(
-  gears: PlacedGear[],
-  keepThrough: number,
-  kit: KitSettings,
-): PlacedGear[] {
-  if (gears.length === 0) return gears
-  const rebuilt: PlacedGear[] = []
-
-  for (let i = 0; i <= keepThrough && i < gears.length; i++) {
-    const g = gears[i]
-    const pos = holePosition(g.gridCol, g.gridRow, kit)
-    const connectionAngle =
-      i === 0
-        ? 0
-        : Math.atan2(pos.y - rebuilt[i - 1].y, pos.x - rebuilt[i - 1].x)
-    rebuilt.push({
-      ...g,
-      x: pos.x,
-      y: pos.y,
-      parentId: i === 0 ? null : rebuilt[i - 1].id,
-      connectionAngle,
-      angle:
-        i === 0
-          ? g.angle
-          : meshAngle(rebuilt[i - 1], g.teeth, connectionAngle),
-    })
-  }
-
-  for (let i = keepThrough + 1; i < gears.length; i++) {
-    const parent = rebuilt[i - 1]
-    const placed = placeMeshing(
-      parent,
-      gears[i],
-      gears[i].connectionAngle,
-      kit,
-      occupiedKeys(rebuilt),
-    )
-    rebuilt.push({
-      ...placed,
-      id: gears[i].id,
-      color: gears[i].color,
-    })
-  }
-
-  return rebuilt
-}
-
-/** Move a gear onto a hole; honor the chosen pin — don't snap back to ideal mesh. */
 export function moveGearToHole(
   gears: PlacedGear[],
   index: number,
@@ -317,22 +275,19 @@ export function moveGearToHole(
   // Another gear already on that hole
   if (occupiedKeys(gears).has(key)) return gears
 
-  const pos = holePosition(col, row, kit)
-  const moved = gears.map((g, i) => {
-    if (i !== index) return g
-    const connectionAngle =
-      i === 0 || !gears[i - 1]
-        ? 0
-        : Math.atan2(pos.y - gears[i - 1].y, pos.x - gears[i - 1].x)
-    return {
-      ...g,
-      gridCol: col,
-      gridRow: row,
-      x: pos.x,
-      y: pos.y,
-      connectionAngle,
-    }
-  })
+  const module = gears[0]?.module ?? 2
+  const lk = layoutKit(kit, module)
+  const pos = holePosition(col, row, lk)
 
-  return rebuildChildrenAfter(moved, index, kit)
+  return gears.map((g, i) =>
+    i === index
+      ? {
+          ...g,
+          gridCol: col,
+          gridRow: row,
+          x: pos.x,
+          y: pos.y,
+        }
+      : g,
+  )
 }

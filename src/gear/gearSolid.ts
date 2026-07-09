@@ -33,24 +33,19 @@ export function gearSolid(
     solid = subtract(solid, translate([0, 0, -1], bore)) as Geom3
   }
 
-  // Holes for the crank locking pegs (driver / main gear only)
+  // Hole for the turn pin (driver / main gear only)
   if (options.crankPegs) {
-    for (const [px, py] of [
-      [CRANK.pegRadius, 0],
-      [-CRANK.pegRadius, 0],
-    ] as const) {
-      solid = subtract(
-        solid,
-        translate(
-          [px, py, spec.thickness / 2],
-          cylinder({
-            radius: CRANK.pegDiameter / 2 + 0.15,
-            height: spec.thickness + 2,
-            segments: 24,
-          }),
-        ),
-      ) as Geom3
-    }
+    solid = subtract(
+      solid,
+      translate(
+        [CRANK.offset, 0, spec.thickness / 2],
+        cylinder({
+          radius: CRANK.stemDiameter / 2 + 0.15,
+          height: spec.thickness + 2,
+          segments: 24,
+        }),
+      ),
+    ) as Geom3
   }
 
   const label = gearLabelSolid(spec)

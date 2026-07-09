@@ -8,7 +8,7 @@ export const MODE_INFO: Record<
     label: 'Découverte',
     blurb: 'Joue avec 2 ou 3 engrenages',
     lesson:
-      'L’engrenage moteur a une manivelle. Quand deux engrenages se touchent, ils tournent en sens inverse. Plus un engrenage a de dents, plus il tourne lentement.',
+      'L’engrenage moteur a une petite broche pour le tourner. Quand deux engrenages se touchent, ils tournent en sens inverse. Plus un engrenage a de dents, plus il tourne lentement.',
   },
   explorateur: {
     label: 'Explorateur',
@@ -20,7 +20,7 @@ export const MODE_INFO: Record<
     label: 'Ingénieur',
     blurb: 'Prépare l’impression 3D',
     lesson:
-      'La plaque est universelle : une grille de trous. Tu imprimes des broches amovibles et tu les places où tu veux pour chaque train.',
+      'Tu règles module, épaisseur et axes pour l’impression. La plaque à trous est optionnelle — active-la seulement si tu veux l’imprimer.',
   },
 }
 
@@ -58,7 +58,7 @@ export function explainRatio(gears: PlacedGear[]): {
 
 export function explainTeeth(teeth: number, isDriver: boolean): string {
   if (isDriver) {
-    return `Moteur · ${teeth} dents — tourne-le avec la manivelle pour entraîner les autres.`
+    return `Moteur · ${teeth} dents — tourne-le avec la broche pour entraîner les autres.`
   }
   if (teeth <= 16) {
     return `${teeth} dents — petit et rapide quand il est entraîné par un plus grand.`
@@ -96,7 +96,7 @@ export const CONCEPTS = {
   },
   plaque: {
     title: 'Plaque universelle',
-    text: 'Une plaque fixe percée d’une grille de trous. Tu ne la réimprimes pas à chaque train : tu déplaces seulement les broches.',
+    text: 'Optionnelle. Une plaque percée d’une grille de trous pour y planter les broches. Tu l’imprimes rarement — active-la seulement si tu en as besoin.',
   },
   axes: {
     title: 'Broches',
@@ -104,15 +104,15 @@ export const CONCEPTS = {
   },
   grille: {
     title: 'Grille',
-    text: 'Les trous sont espacés du même pas que le module. Comme ça, les engrenages qui s’engrènent tombent pile sur des trous.',
+    text: 'Sans plaque, les engrenages se placent au pas du module (engrènement exact). Avec plaque, le pas est plus large pour que les trous ne se chevauchent pas.',
   },
   kit: {
     title: 'Kit',
-    text: 'Fichiers STL et 3MF : engrenages (paramètres en relief) + manivelle + plaque-universelle + broches. Imprime la plaque une fois, réutilise-la.',
+    text: 'Fichiers STL et 3MF : engrenages + broche-manivelle + broches. La plaque universelle n’est ajoutée que si tu l’actives.',
   },
   manivelle: {
-    title: 'Manivelle',
-    text: 'Poignée sur l’engrenage moteur. Deux picots s’enfoncent dans le premier engrenage : tu tournes à la main, tout le train suit.',
+    title: 'Broche manivelle',
+    text: 'Petite broche verticale sur le côté de l’engrenage moteur. Tu la tournes à la main, tout le train suit.',
   },
   marquage: {
     title: 'Marquage',
