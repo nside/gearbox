@@ -4,7 +4,8 @@ App web locale (français) pour composer des trains d'engrenages, les simuler, e
 
 ## Démo
 
-https://nside.github.io/gearbox/
+https://2ni.net/gearbox/  
+(aussi via https://nside.github.io/gearbox/)
 
 ## Démarrer
 
