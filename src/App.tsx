@@ -19,7 +19,7 @@ import { MeasurePanel } from './ui/MeasurePanel'
 import { LessonBanner } from './ui/ConceptTip'
 import { CONCEPTS, MODE_INFO, explainRatio } from './ui/concepts'
 
-const STORAGE_KEY = 'atelier-engrenages-v1'
+const STORAGE_KEY = 'atelier-engrenages-v2'
 
 interface SavedState {
   mode: Mode
