@@ -11,7 +11,7 @@ import type { KitSettings, Mode, PlacedGear } from '../gear/types'
 import { updateKinematics } from '../sim/kinematics'
 import { explainTeeth } from './concepts'
 import { centerDistance, fmtMm } from './measurements'
-import { gearLabelLines } from '../gear/gearLabel'
+import { gearLabelLines, gearLabelOffset } from '../gear/gearLabel'
 
 interface Props {
   gears: PlacedGear[]
@@ -390,17 +390,24 @@ export function GearViewer({
                 style={{ pointerEvents: 'none' }}
               />
               <text
-                x={g.x}
-                y={g.y - 1.2}
+                x={g.x + gearLabelOffset(g).x}
+                y={g.y + gearLabelOffset(g).y}
                 textAnchor="middle"
+                dominantBaseline="middle"
                 className="gear-emboss"
                 style={{ pointerEvents: 'none' }}
               >
-                {gearLabelLines(g).map((line, li) => (
+                {gearLabelLines(g).map((line, li, arr) => (
                   <tspan
                     key={line}
-                    x={g.x}
-                    dy={li === 0 ? 0 : 2.6}
+                    x={g.x + gearLabelOffset(g).x}
+                    dy={
+                      li === 0
+                        ? arr.length === 1
+                          ? 0
+                          : -((arr.length - 1) * 2.4) / 2
+                        : 2.4
+                    }
                   >
                     {line}
                   </tspan>
